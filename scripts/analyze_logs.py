@@ -17,6 +17,7 @@ def main():
         if not mandatory.issubset(df.columns):raise ValueError(f'{file}: required columns {sorted(mandatory)}')
         for c in ['success','fall']:
             if not df[c].isin([0,1]).all():raise ValueError(f'{file}: {c} must be binary')
+        if (df.success+df.fall>1).any():raise ValueError('Contradictory outcomes')
         if df.duplicated(['scenario','method','trial_id']).any():raise ValueError(f'{file}: duplicated trial identifiers')
         tables.append(df)
     merged=pd.concat(tables,ignore_index=True)
@@ -29,5 +30,5 @@ def main():
     })
     summary=summary.rename(columns={'success':'success_rate','fall':'fall_rate'})
     out=Path(args.out);out.parent.mkdir(parents=True,exist_ok=True);summary.to_csv(out,index=False)
-    print(f'Aggregated {len(merged)} genuine trial rows to {out}')
+    print(f'Aggregated {len(merged)} trial rows to {out}')
 if __name__=='__main__':main()

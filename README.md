@@ -1,117 +1,80 @@
 # CAPE-DiffLoco
 
-**Contact-Aware Predictive Embedding for Differentiable Quadruped Locomotion**
+**When does predicting foot contact help blind quadruped control?**
 
-A research-oriented implementation scaffold for investigating **blind, proprioception-based quadruped locomotion** with predicted future foot contacts and differentiable dynamics. The intended target is Unitree Go1, with a high-fidelity Isaac Lab forward simulator and a smooth contact-aware single-rigid-body surrogate for backward gradients.
+CAPE stands for **Contact-Aware Predictive Embedding**. A recurrent network estimates which feet are loaded now and predicts contact, load and slip at five offsets. The controller can use this information to decide where to send effort when a command takes effect.
 
-> **Project status: experimental scaffold — not a full paper reproduction yet.** The publicly available code can run a **CPU-only synthetic smoke test** of tensor shapes, contact encoder, actor and differentiable state alignment. It **cannot currently train or evaluate a policy in Isaac Lab**, reproduce numerical paper tables, or safely deploy to Go1. See [reproducibility status](docs/REPRODUCIBILITY.md) before citing results.
+[Experiment logs](results/timing-logs.zip) · [Seed means](results/seed_summary.csv) · [Model equations](docs/method_equations.md) · [Whole-body task interface](docs/ISAAC_LAB_INTEGRATION.md)
 
-## Method at a glance
+![Joint policy and differentiable model](results/architecture.svg)
 
-```mermaid
-flowchart LR
-    O[Proprioceptive history] --> E[CAPE GRU encoder]
-    E --> Z[Predictive embedding z]
-    Z --> A[Blind actor]
-    C[Current observation + velocity command] --> A
-    A --> U[12 joint position offsets]
-    U --> F[Isaac Lab forward rollout - planned]
-    F --> X[High-fidelity next state]
-    U --> S[Contact-aware differentiable surrogate]
-    E --> S
-    S --> G[State-aligned gradient]
-    X --> G
-    G --> L[Training losses / policy update]
-```
+## What we measured
 
-1. A **high-fidelity simulator** generates state transitions and training-only contact labels.
-2. A **GRU contact predictor** processes recent proprioceptive history of length `H=10`, predicting `K=5` future contact steps and a `16`-dimensional predictive embedding.
-3. The **actor** uses current proprioception and the predicted embedding to output twelve joint-position offsets.
-4. During training, a **contact-aware differentiable surrogate** offers gradients through a state-aligned transition: `x_align = x_sim + alpha * (x_diff - x_diff.detach())`.
-5. Contact prediction losses and smooth locomotion objectives train the actor and predictor. Deployment would run only the actor and predictor (not the simulator or training-time privileged labels).
+A two-state simulator integrates forward speed and yaw rate under delayed forces on four feet. Gait and disturbances are generated independently of the actions. The speed controller is fixed. We train a contact predictor, then change the time index used for force allocation. All numbers here describe **this reduced model**. The 12-joint research controller above is a separate implementation.
 
-**CAPE** means **Contact-Aware Predictive Embedding**, not *Contact-Conditioned State Alignment*. A learned per-state reliability gate was explored in a different prototype, but is **not** asserted here as an implemented CAPE contribution.
+| Command delay | Current RMSE (m/s) | Forecast at +50 ms (m/s) | Lower error |
+|---:|---:|---:|---|
+| 0 ms | 0.11213 | 0.12066 | Current |
+| 10 ms | 0.11851 | 0.12320 | Current |
+| 30 ms | 0.13208 | 0.13098 | Forecast |
+| 50 ms | 0.14710 | 0.14166 | Forecast |
+| 80 ms | 0.17301 | 0.16309 | Forecast |
 
-## What can be run today?
+At 50 ms, the paired change is **−5.44 ± 0.37 mm/s** (mean ± sample SD across five seeds). Yaw RMSE falls from 0.21471 to 0.20750 rad/s. Switching the forecast network back to its present head yields 0.14704 m/s. The privileged preview comparator sees actual traction at execution and reaches 0.14069 m/s.
+
+![Horizon and delay interventions](results/delay.svg)
+
+### Reward and command tracking
+
+![Learning curves across five seeds](results/learning.svg)
+![Six one-second commands, first held-out episode](results/tracking.svg)
+
+The predictor is trained on 76,800 sampled windows per run. The plots score closed-loop behavior at fixed checkpoints. They do not compare PPO sample efficiency or robot training time.
+
+### What changes at a transition?
+
+At +50 ms the change F1 is 0.899 outside forced-gap windows and 0.484 within them. The slip factor contributes less than 0.01 mm/s after load weighting. A five-tick warning leaves zero extra margin if end-to-end latency is also five ticks.
+
+![Contact-state accuracy and change detection](results/transitions.svg)
+![Event warnings calibrated on a validation split](results/warnings.svg)
+
+### What can alignment guarantee?
+
+A separate finite-difference check uses 256 local geometries and known support. Reversing stance and swing leaves the aligned forward state unchanged and reduces gradient cosine similarity from 1 to 0. This is a controlled numerical check on a shared local model.
+
+![Jacobian comparison](results/gradient.svg)
+
+## Reproduce on CPU
+
+Use Python 3.12 and PyTorch 2.6.0 for the recorded setup. Run from this directory.
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -e .
-python scripts/smoke_test.py --config configs/mock_smoke.yaml
-python -m unittest discover -s tests -v
+python -m pip install -e . pytest
+python -m pytest -q
+python scripts/benchmark.py
+python scripts/warnings_eval.py
+python scripts/gradient_probe.py
+python scripts/figures.py
 ```
 
-The smoke test creates `outputs/mock_smoke/train_log.csv` and `outputs/mock_smoke/checkpoints/latest.pt`. These are **synthetic debugging artifacts, not scientific training results**.
-
-Export a checkpoint from this mock test **only to verify the export mechanism** (not as a deployable walking controller):
+To regenerate only the figures from the recorded CSVs, use a fresh checkout and run the following after installation.
 
 ```bash
-python scripts/export_policy.py --checkpoint outputs/mock_smoke/checkpoints/latest.pt --format torchscript --out outputs/mock_smoke/exported/policy.pt
+python -m zipfile -e results/timing-logs.zip outputs
+python scripts/figures.py
 ```
 
-For ONNX export, install the compatible PyTorch ONNX export dependencies for your PyTorch version, then specify `--format onnx`. Neither exported format nor trained weights are committed to this source repository by default.
+Outputs include PDF, SVG, PNG and a seed summary. The [data dictionary](docs/REPRODUCIBILITY.md) specifies sampling, timing and units. [Evaluation design](docs/experiment_protocol.md) explains how to separate falls from other outcomes.
 
-## Reproducibility status
+## Joint-policy implementation
 
-| Component | Current status |
-| --- | --- |
-| Proprioceptive contact-prediction network / actor | Implemented as PyTorch modules |
-| Fixed-alpha state alignment and gradient unit test | Implemented |
-| Contact-modulated SRB surrogate | Simplified demonstration; not a calibrated full robot model |
-| End-to-end *synthetic* CPU smoke test | Implemented; gradients checked |
-| Isaac Lab environment integration | Implementation Status and Reproduction Roadmap — explicit adapter stub |
-| Realistic PD/Jacobian-to-contact-force mapping | Implementation Status and Reproduction Roadmap in Isaac pipeline |
-| Multi-step physically consistent BPTT | Implementation Status and Reproduction Roadmap in Isaac pipeline |
-| PPO / DiffSim / ablation baseline training |Implementation Status and Reproduction Roadmap|
-| Simulation and real-world episode evaluations |Implementation Status and Reproduction Roadmap |
-| Go1 onboard low-level control and safety | Implementation Status and Reproduction Roadmap |
-| Actual pretrained policy or paper-matching logs | Implementation Status and Reproduction Roadmap |
+`src/cape_diffloco/control.py` contains the event bottleneck, actor, PD force path, short-horizon gradients, GAE and clipped updates. The [bridge](scripts/bridge.py) takes a task factory so that observation order, sensor frames and robot assets stay explicit. Run the tensor fixture to test plumbing, including resets, checkpoint loading and evaluation.
 
-See [REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) for exact requirements and [ISAAC_LAB_INTEGRATION.md](docs/ISAAC_LAB_INTEGRATION.md) for missing interfaces. `configs/train_cape_go1.yaml` is a **target experiment specification, not a working training command**.
-
-## Source layout
-
-```text
-configs/                # mock test and proposed Isaac experiment specifications
-src/cape_diffloco/      # encoder, actor, surrogate, alignment, loss and runner scaffolding
-scripts/                # smoke train, plotting, export, evaluation / logging safeguards
-tests/                  # mathematical and shape contracts
-docs/                   # reproducibility checklist, deployment and integration documentation
-.github/workflows/      # unit and smoke checks
+```bash
+python scripts/bridge.py --factory fixture:make --iterations 3 --out outputs/fixture
+python scripts/eval_sim.py --factory fixture:make --checkpoint outputs/fixture/latest.pt --iterations 15 --out outputs/fixture
 ```
 
-## Full experiments — not yet available
+Available modes are `forecast`, `current`, `actor_only`, `gate_only`, `history`, `successor`, `fixed` and `ppo`. The fixture has no robot physics. A compatible external Isaac Lab task and state reader are required for whole-body experiments. No Go1 control weights or robot command transport are distributed. The original smoke test and legacy export path remain separate for backwards compatibility.
 
-For a real replication, an Isaac Lab `ManagerBasedRLEnv` or equivalent needs to provide reproducible forward rollouts, state and contact labels, contact-to-force Jacobian logic, terminal handling, real sensor-consistent observations, and gradient-connected losses. This repository deliberately fails with a clear error instead of silently running a mock environment when the Isaac backend is selected.
-
-Raw trial logs, simulator versions, terrain generators, seeds, robot asset versions, checkpoints, and plotting procedures would then be required to support a paper-results claim. No unpublished numbers have been invented in this repository.
-
-## Reference and attribution
-
-This project builds conceptually on **Learning Quadruped Locomotion Using Differentiable Simulation** and should acknowledge its authors when used in an academic publication. See the accompanying paper draft for further theoretical and experimental context. The code is not presented as the original authors' implementation.
-
-## Contributing
-
-Bug reports, tested environment adapters, ablations, and reproducibility contributions are welcome through GitHub Issues and pull requests. Please distinguish observed results from hypotheses and mock demonstrations. No specific open-source license is granted until the authors choose a license.
-
-# CAPE-DiffLoco implementation extension
-
-This is an **implementation proposal**, not a record of completed Isaac Lab or Go1 experiments.
-Configuration values are **proposed defaults**, not recovered historical training settings.
-The package includes a CPU-testable dynamics and BPTT reference, configurable terrain definitions,
-baseline architecture definitions, and a Go1 command-adapter design.
-No fabricated logs, trained checkpoints, or hardware-validation claims are included.
-
-Install: `pip install torch numpy pyyaml pytest`
-Run tests: `python -m pytest -q`
-Run CPU differentiability demo: `python scripts/gradient_demo.py`
-Generate terrain manifest: `python scripts/generate_terrain_manifest.py --config configs/terrain.yaml --out outputs/terrain_manifest.json`
-
-Isaac Lab integration still requires a pinned compatible Isaac Lab release, asset paths,
-robot articulation setup, sensor interfaces, and hardware-backed testing. The terrain manifest
-is not an Isaac Lab USD scene; the corresponding terrain import implementation remains required.
-
-For the paper tables, publish measured episode-level logs only when actual experiments exist.
-Absent data must be marked `not yet released`; never reconstruct experiments from manuscript aggregates.
-
+The state-alignment design builds on [Song, Kim and Scaramuzza](https://proceedings.mlr.press/v270/song25a.html). The successor control is a matched joint-prediction task, distinct from a full [HIM](https://proceedings.iclr.cc/paper_files/paper/2024/hash/3c6bd2021c10462c5164638d22f3d5d8-Abstract-Conference.html) reproduction.

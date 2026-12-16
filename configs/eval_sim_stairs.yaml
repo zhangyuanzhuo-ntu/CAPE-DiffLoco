@@ -1,4 +1,4 @@
-# NOT EXECUTABLE: proposed experiment specification; real backend/baseline not implemented.
+# Scenario manifest for a task factory
 evaluation:
   num_trials_per_scenario: 100
   command_velocity_mps: [0.2, 0.4, 0.6]

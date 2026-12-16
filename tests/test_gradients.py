@@ -2,8 +2,8 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 import torch
-from cape_extension.optimization import state_alignment
-from cape_extension.dynamics import PDForceMapper
+from cape_diffloco.optimization import state_alignment
+from cape_diffloco.dynamics import PDForceMapper
 def test_alignment_gradient():
     x=torch.tensor([[1.,2.]],requires_grad=True)
     y=state_alignment(torch.tensor([[3.,4.]]),x,0.7)

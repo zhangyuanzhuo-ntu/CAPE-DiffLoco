@@ -14,7 +14,7 @@ class CAPETrainer:
     def __init__(self, cfg: dict):
         if cfg.get('simulator') != 'mock':
             raise NotImplementedError(
-                'Isaac Lab trainer is not implemented. Do not treat synthetic smoke tests as real CAPE training. '
+                'Use scripts/bridge.py with a vector task for joint-policy training. '
                 'See docs/ISAAC_LAB_INTEGRATION.md.'
             )
         self.cfg = cfg

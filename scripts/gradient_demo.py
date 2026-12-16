@@ -2,8 +2,8 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 import torch
-from cape_extension.dynamics import PDForceMapper,SRBStep
-from cape_extension.optimization import state_alignment
+from cape_diffloco.dynamics import PDForceMapper,SRBStep
+from cape_diffloco.optimization import state_alignment
 torch.manual_seed(0)
 B=2
 q=torch.zeros(B,4,3)

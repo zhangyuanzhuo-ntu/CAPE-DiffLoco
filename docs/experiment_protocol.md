@@ -1,20 +1,9 @@
-# Experimental protocol — planned, not yet implemented
+# What each comparison identifies
 
-## Simulation
+Compare Current and Forecast under paired initialization, identical ten-frame histories and equal minibatches. Read heads 0–5 from one frozen forecast network to isolate consumption of future information. Sweep delays 0, 1, 3, 5 and 8 ticks. Measure state accuracy, change F1, lead at validation-calibrated false alarm rates and the fraction with strictly positive lead after delay. Gaps are exogenous. The gap subset includes windows spanning a gap or its release tick.
 
-Training domains: gap crossing, mixed terrains, rough terrain, regular stairs. Hold **unseen** stair geometries out of training; do not call a training terrain "unseen" without documenting the split.
+Whole-body attribution requires a separate task. Hold observations, budgets, commands, actuator map and training distribution fixed. Use one mixed-terrain checkpoint per seed and method. Keep the task reward identical across all methods. Compare actor_only and gate_only with forecast and a separately trained current model. Legacy architectures have different observation conventions. History and successor are internal controls, not third-party reproductions.
 
-Report robot asset/version, actuator gains, time step, policy rate, observation/action definition, command ranges, terrain generator distributions, domain randomization, seeds, number of environments, optimizer, gradient horizon and training budget. Use identical scenario definitions and evaluation budgets for all baselines.
+For field trials define start and end markers, timeout, corridor, velocity, terrain dimensions, policy hash, operator, power state and exclusion rules before evaluation. Randomize method order within start blocks. Save monotonic sensor and actuation timestamps. Separate training seeds from repeated trials.
 
-## Real-world tests
-
-Planned Go1 EDU scenarios: indoor stairs; iron-plate stairs; bumpy grass/mud; tall grass/mud; 40-degree ascent; 40-degree descent; wet brick stairs; grooves. For each method and scenario, collect 20 or more **actual independent** trials with success, fall, intervention, traversal bounds, test date and environmental conditions. Per-scenario success rates for exactly 20 trials change in increments of 5 percentage points.
-
-## Measurements
-
-- Success/fall rate per method, scenario, trial; define termination and external intervention.
-- Translational velocity tracking and angular velocity / heading tracking; label yaw-rate error vs yaw-angle error unambiguously.
-- Contact F1 computed from thresholded probabilities and real labels (not random mock labels).
-- Slip incidence, recovery latency, roll/pitch stability, energy and action safety bounds if measured.
-
-Do not use mock smoke-test losses or invented raw rows as quantitative empirical evidence.
+Use scripts/collect_real_log.py --input trials.jsonl --out trials.csv for existing annotations. Fields are scenario, method, trial_id, source and outcome. Allowed primary outcomes are success, fall, timeout, exit and intervention. Use scripts/analyze_logs.py --input trials.csv --out summary.csv. Neither command connects to a robot. Do not derive falls from the success complement.

@@ -1,14 +1,19 @@
-# Production Isaac Lab integration contract (not implemented)
+# Connecting a vector task
 
-The mock runner is **not** an Isaac Lab wrapper and must not be used for benchmark results.
+The bridge accepts a Python factory with signature make(cfg). The factory launches the local simulation application and environment and returns IsaacQuadrupedAdapter(env, read_state). The adapter uses reset() returning observation and info, then step(u) returning observation, reward, terminated, truncated and info. The factory owns simulator lifecycle, asset configuration, action order, task reward and sensor synchronization. The provided fixture implements this contract on CPU. Do not pass its checkpoint to hardware.
 
-1. **Simulator backend.** Pin Isaac Sim and Isaac Lab versions; supply an installable Go1 articulation asset, terrain generators (gap, mixed, rough, unseen stairs) and explicit physics / policy substep frequencies.
-2. **Observations.** Provide velocity commands, body-frame gyro, projected gravity, 12 joint positions and velocities, previous action, and estimated contact observations in the exact order, with normalization and delay behavior identical to deployment. The stated 49 dimensions include four estimated contact channels; verify with training artifacts.
-3. **Training-only labels.** Return true foot contact states, support probabilities (with defensible labels), friction/slip targets and terrain-relative foot clearance from simulator. Predict future labels over `K=5` control steps, using correctly aligned timestamps and episode reset masking.
-4. **Forward dynamics.** Step Isaac Lab using joint targets and PD gains; read detached ground-truth next state `x_sim` in a documented 13D state convention.
-5. **Backward dynamics.** Implement a real differentiable SRB step with action-dependent, physically justified foot forces and contact confidence. The mock `forces = nominal + 5*action.reshape(...)` **must never be used as the scientific surrogate**.
-6. **Alignment and losses.** Use the aligned state in task losses. Verify gradients from tracking/posture to both encoder and actor, compare against fixed-alpha original DiffSim, apply short-horizon gradient clipping and truncation deliberately.
-7. **Baselines and evaluation.** Train PPO, original DiffSim, history-only, reactive contact and ablations independently. Log actual per-episode seeds, terrain, commands, success, fall, yaw/velocity errors, contacts and recovery metrics. Evaluate on held-out scenes.
-8. **Hardware.** Go1 EDU low-level SDK/ROS2 runner, observation order checks, safe control arbitration and emergency-stop verification must precede real locomotion.
+| Frame key | Shape after batch | Required convention |
+|---|---|---|
+| obs | 45 | body angular velocity 3, unit projected gravity 3, absolute q 12, dq 12, command 3, previous normalized action 12 |
+| state | 12 | position, velocity, local rotation vector, angular velocity as four triples |
+| jac | 4 × 3 × 3 | leg geometric Jacobian, dq to foot velocity |
+| arms | 4 × 3 | center of mass to each foot, meters |
+| qnom | 4 × 3 | nominal absolute joint angles in radians |
+| cmd | 3 | forward, lateral and yaw commands, in the same tracking frame as state |
+| labels | 4 × 3 | contact, load and slip. See force_labels in events.py |
 
-`python scripts/train.py --config configs/train_cape_go1.yaml` must currently fail immediately, **not** silently train the mock model. This is intentional reproducibility protection.
+Use FL, FR, RL, RR, three joints per leg. Reorder simulator DOFs explicitly. Express state, arms, inertia and Jacobians in one gravity-aligned frame over each local segment. The diagonal inertia is a local approximation. Match the environment action map to qnom + 0.25 u, gains 20 and 0.5, dt 0.01 s. Force labels assume positive normal reaction in N, tangential speed in m/s and robot weight in N (scalar or N×1). Never supply future observations to the actor.
+
+Run `python scripts/bridge.py --factory your_task:make --mode forecast --out outputs/run` in the simulator environment. The module name belongs to the installed task. Config files contain the reference interface settings. The network in control.py has fixed widths, gains and tick rate. Match these before changing a config. The included manager bridge has been exercised on the API fixture only. It does not install or construct an Isaac scene.
+
+The bridge uses a detached history, 24 aligned steps and 4 clipped epochs. Terminal and time-limit resets stop bootstrapping, mask future labels and initialize the next history by repeating the reset observation. The trace includes a done flag. For auto-resetting environments exclude done rows from motion metrics because they may contain reset values. Record terminal observations separately for physical outcomes. Seed, measure and save the simulator setup independently of the tensor fixture.

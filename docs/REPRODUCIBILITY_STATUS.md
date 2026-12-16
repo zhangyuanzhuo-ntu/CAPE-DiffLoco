@@ -1,16 +1,10 @@
-# Reproducibility status
+# Scope of the release
 
-| Component | Status |
+| Evidence | What it establishes |
 |---|---|
-| Terrain configuration and reproducible manifest generator | Implemented (parameters only; not Isaac scene generation) |
-| PD and damped Jacobian-to-force mapping | CPU reference implemented, requires robot-specific Jacobians |
-| Differentiable SRB and alignment | CPU reference implemented, simplified frames |
-| Multi-step BPTT demonstration | Differentiable helper implemented; not validated on Isaac |
-| History-only, reactive-contact, DiffSim, CAPE baseline architectures | Modules/design documented; full trainers not implemented |
-| PPO full trainer | Not implemented; use a pinned supported PPO library after integration |
-| Isaac Lab integration | Not implemented |
-| Real-world evaluation | Not released; publish only actual measured logs |
-| Go1 joystick command adapter | Architecture documented; hardware integration not implemented |
-| Pretrained weights | Not released |
+| [Timing study](REPRODUCIBILITY.md) | Paired GRU training, closed-loop planar tracking, latency and transition interventions |
+| [Local model](method_equations.md) | Derivative check under three known support masks |
+| [Task bridge](ISAAC_LAB_INTEGRATION.md) | 12-joint tensor contracts, short-horizon learning, checkpoint and evaluation paths tested with a CPU fixture |
+| [Field protocol](experiment_protocol.md) | Outcome definitions and annotation importer |
 
-No hardware experiments or training metrics are asserted by this extension.
+No whole-body or field performance is inferred from the planar model. The original smoke runner and its checkpoint format are independent legacy diagnostics.

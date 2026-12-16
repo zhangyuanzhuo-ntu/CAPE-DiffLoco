@@ -1,29 +1,43 @@
+"""A manager-environment bridge. The task owns joint order, sensors and units."""
+
+import torch
+
+
 class IsaacQuadrupedAdapter:
-    """Adapter skeleton for Isaac Gym / Isaac Lab.
+    def __init__(self, env, read_state):
+        self.env = env
+        self.read_state = read_state
 
-    Implement this class once GPU resources and the exact simulator stack are available.
-    The rest of the repository should call only this adapter, not simulator-specific APIs.
-    """
-
-    def __init__(self, cfg: dict):
-        self.cfg = cfg
-        raise NotImplementedError(
-            "Connect this adapter to Isaac Gym / Isaac Lab. Required methods: reset, get_obs, step, get_state, get_contacts."
-        )
+    @torch.no_grad()
+    def _frame(self, obs):
+        frame = self.read_state(self.env.unwrapped, obs)
+        n = frame["obs"].shape[0]
+        shapes = {
+            "obs": (45,),
+            "state": (12,),
+            "jac": (4, 3, 3),
+            "arms": (4, 3),
+            "qnom": (4, 3),
+            "labels": (4, 3),
+            "cmd": (3,),
+        }
+        for k, shape in shapes.items():
+            if frame[k].shape != (n, *shape) or not torch.isfinite(frame[k]).all():
+                raise ValueError(f"{k}: expected finite [N,{shape}]")
+        return {k: frame[k].detach().clone() for k in shapes}
 
     def reset(self):
-        raise NotImplementedError
-
-    def get_obs(self):
-        raise NotImplementedError
+        obs, _ = self.env.reset()
+        return self._frame(obs)
 
     def step(self, action):
-        raise NotImplementedError
+        obs, reward, terminal, timeout, info = self.env.step(action.detach())
+        return (
+            self._frame(obs),
+            reward.detach().reshape(-1),
+            (terminal | timeout).reshape(-1).bool(),
+            info,
+        )
 
-    def get_state(self):
-        """Return full privileged simulator state for alignment and loss."""
-        raise NotImplementedError
-
-    def get_contacts(self):
-        """Return contact labels, foot forces, foot positions, slip indicators."""
-        raise NotImplementedError
+    def close(self):
+        self.env.close()

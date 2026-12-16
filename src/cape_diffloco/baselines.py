@@ -33,10 +33,4 @@ class ValueNet(nn.Module):
         self.net=nn.Sequential(nn.Linear(obs_dim,256),nn.Tanh(),nn.Linear(256,1))
     def forward(self,obs): return self.net(obs).squeeze(-1)
 
-# PPO requires stochastic policy distribution, GAE, clipped objective, rollout
-# storage, and an actual Isaac environment. This file defines network modules,
-# NOT a complete PPO implementation.
-# History-only: Actor + HistoryEncoder, no contact supervision.
-# Reactive contact: Actor with current contact estimate as extra observation.
-# DiffSim: Actor + fixed-alpha aligned SRB dynamics.
-# CAPE: Actor + ContactPredictor + contact-aware differentiable losses.
+# For matched joint-policy variants and clipped training see control.py.
