@@ -17,7 +17,7 @@ These three Unitree Go1 trials show how a climb can stall or a loss of balance c
 | Stalled stair ascent | Rollover in tall grass | Sideways fall on metal stairs |
 | --- | --- | --- |
 | [![Go1 struggles to clear the first steps and slides back onto the landing.](media/failures/stair-slip.gif)](https://cape-difflocomotion.aheadmacaron1.chatgpt.site/media/failures/stair-slip.mp4) | [![Go1 pitches forward and rolls onto its back in tall grass.](media/failures/grass-rollover.gif)](https://cape-difflocomotion.aheadmacaron1.chatgpt.site/media/failures/grass-rollover.mp4) | [![Go1 loses its balance while climbing and falls against the wall to its right.](media/failures/stair-fall.gif)](https://cape-difflocomotion.aheadmacaron1.chatgpt.site/media/failures/stair-fall.mp4) |
-| Go1 struggles to clear the first steps and slides back onto the landing. | Go1 pitches forward and rolls onto its back in tall grass. | Go1 loses its balance while climbing and falls against the wall to its right. |
+| Go1 slips back onto the landing. | Go1 rolls forward onto its back. | Go1 falls against the wall on its right. |
 | [Full MP4 · 13 s](media/failures/stair-slip.mp4) | [Full MP4 · 7 s with replay](media/failures/grass-rollover.mp4) | [Full MP4 · 7 s](media/failures/stair-fall.mp4) |
 
 The clips illustrate individual field trials. The reduced-model benchmark below measures command tracking and cannot estimate a real-world fall rate.
